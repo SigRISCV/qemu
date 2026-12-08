@@ -142,6 +142,19 @@ DEF_HELPER_4(ctr_add_entry, void, env, tl, tl, tl)
 DEF_HELPER_1(itrigger_match, void, env)
 #endif
 
+/* CrypDom extension helpers */
+DEF_HELPER_5(crypdom_lf_d, tl, env, tl, s32, i32, i32)
+DEF_HELPER_5(crypdom_lf_c, tl, env, tl, s32, i32, i32)
+DEF_HELPER_6(crypdom_sf_d, void, env, tl, tl, s32, i32, i32)
+DEF_HELPER_6(crypdom_sf_c, void, env, tl, tl, s32, i32, i32)
+DEF_HELPER_2(crypdom_setoid, void, env, i32)
+DEF_HELPER_2(crypdom_rstoid, void, env, i32)
+DEF_HELPER_5(crypdom_calleesave, void, env, tl, s32, i32, i32)
+DEF_HELPER_5(crypdom_calleerestore, void, env, tl, s32, i32, i32)
+DEF_HELPER_2(crypdom_switchs, void, env, tl)
+DEF_HELPER_2(crypdom_check_exit_pc, void, env, tl)
+DEF_HELPER_4(crypdom_debug, tl, env, s32, i32, i32)
+
 /* Hypervisor functions */
 #ifndef CONFIG_USER_ONLY
 DEF_HELPER_1(hyp_tlb_flush, void, env)

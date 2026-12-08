@@ -170,5 +170,12 @@ TYPED_FIELD(uint32_t, pmp_granularity, 0)
 
 TYPED_FIELD(int8_t, max_satp_mode, -1)
 
+/* CrypDom extension configuration */
+BOOL_FIELD(ext_xcrypdom)
+BOOL_FIELD(crypdom_bypass_cipher)
+BOOL_FIELD(crypdom_trace_faults)
+TYPED_FIELD(uint8_t,  crypdom_rounds, 9)
+TYPED_FIELD(uint64_t, crypdom_seed, 0)
+
 #undef BOOL_FIELD
 #undef TYPED_FIELD

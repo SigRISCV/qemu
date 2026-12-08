@@ -397,7 +397,42 @@ static TCGv dest_gprh(DisasContext *ctx, int reg_num)
     return cpu_gprh[reg_num];
 }
 
-static void gen_set_gpr(DisasContext *ctx, int reg_num, TCGv t)
+static void gen_crypdom_update_sr(DisasContext *ctx, int reg_num,
+                                  TCGv_i32 new_sr)
+{
+    if (!ctx->cfg_ptr->ext_xcrypdom || ctx->priv != PRV_U || reg_num == 0) {
+        return;
+    }
+    TCGv_i32 en = tcg_temp_new_i32();
+    TCGv_i32 old_sr = tcg_temp_new_i32();
+    TCGv_i32 res = tcg_temp_new_i32();
+
+    tcg_gen_ld_i32(en, tcg_env, offsetof(CPURISCVState, cdcsr));
+    tcg_gen_andi_i32(en, en, (int32_t)CDCSR_EN);
+    tcg_gen_ld_i32(old_sr, tcg_env, offsetof(CPURISCVState, gpr_sr[reg_num]));
+    tcg_gen_movcond_i32(TCG_COND_NE, res, en, tcg_constant_i32(0), new_sr, old_sr);
+    tcg_gen_st_i32(res, tcg_env, offsetof(CPURISCVState, gpr_sr[reg_num]));
+}
+
+static void gen_crypdom_clear_sr(DisasContext *ctx, int reg_num)
+{
+    if (!ctx->cfg_ptr->ext_xcrypdom || ctx->priv != PRV_U || reg_num == 0) {
+        return;
+    }
+    gen_crypdom_update_sr(ctx, reg_num, tcg_constant_i32(0));
+}
+
+static void gen_crypdom_propagate_pc_sr(DisasContext *ctx, int reg_num)
+{
+    if (!ctx->cfg_ptr->ext_xcrypdom || ctx->priv != PRV_U || reg_num == 0) {
+        return;
+    }
+    TCGv_i32 pc_sr = tcg_temp_new_i32();
+    tcg_gen_ld_i32(pc_sr, tcg_env, offsetof(CPURISCVState, pc_sr));
+    gen_crypdom_update_sr(ctx, reg_num, pc_sr);
+}
+
+static void gen_set_gpr_preserve_sr(DisasContext *ctx, int reg_num, TCGv t)
 {
     if (reg_num != 0) {
         switch (get_ol(ctx)) {
@@ -418,6 +453,12 @@ static void gen_set_gpr(DisasContext *ctx, int reg_num, TCGv t)
     }
 }
 
+static void gen_set_gpr(DisasContext *ctx, int reg_num, TCGv t)
+{
+    gen_set_gpr_preserve_sr(ctx, reg_num, t);
+    gen_crypdom_clear_sr(ctx, reg_num);
+}
+
 static void gen_set_gpri(DisasContext *ctx, int reg_num, target_long imm)
 {
     if (reg_num != 0) {
@@ -436,6 +477,7 @@ static void gen_set_gpri(DisasContext *ctx, int reg_num, target_long imm)
         if (get_xl_max(ctx) == MXL_RV128) {
             tcg_gen_movi_tl(cpu_gprh[reg_num], -(imm < 0));
         }
+        gen_crypdom_clear_sr(ctx, reg_num);
     }
 }
 
@@ -637,7 +679,8 @@ static void gen_jal(DisasContext *ctx, int rd, target_ulong imm)
 #endif
 
     gen_pc_plus_diff(succ_pc, ctx, ctx->cur_insn_len);
-    gen_set_gpr(ctx, rd, succ_pc);
+    gen_set_gpr_preserve_sr(ctx, rd, succ_pc);
+    gen_crypdom_propagate_pc_sr(ctx, rd);
 
     gen_goto_tb(ctx, 0, imm); /* must use this for safety */
     ctx->base.is_jmp = DISAS_NORETURN;
@@ -1221,6 +1264,8 @@ static uint32_t opcode_at(DisasContextBase *dcbase, target_ulong pc)
 
 /* Include decoders for factored-out extensions */
 #include "decode-XVentanaCondOps.c.inc"
+#include "decode-insn32-crypdom.c.inc"
+#include "insn_trans/trans_crypdom.c.inc"
 
 /* The specification allows for longer insns, but not supported by qemu. */
 #define MAX_INSN_LEN  4
@@ -1229,6 +1274,7 @@ const RISCVDecoder decoder_table[] = {
     { always_true_p, decode_insn32 },
     { has_xthead_p, decode_xthead},
     { has_XVentanaCondOps_p, decode_XVentanaCodeOps},
+    { has_xcrypdom_p, decode_crypdom },
 };
 
 const size_t decoder_table_size = ARRAY_SIZE(decoder_table);

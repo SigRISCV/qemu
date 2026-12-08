@@ -265,6 +265,16 @@ struct CPUArchState {
     target_ulong excp_uw2;
     /* sw check code for sw check exception */
     target_ulong sw_check_code;
+
+    /* CrypDom extension (xcrypdom0p1) architectural state */
+    uint32_t gpr_sr[32];
+    uint32_t pc_sr;
+    uint64_t mkey[2];
+    uint64_t skey[2];
+    uint64_t cdcsr;
+    uint64_t cd_exit_pc;
+    uint64_t cd_prng[4];
+    target_ulong crypdom_fault_tval;
 #ifdef CONFIG_USER_ONLY
     uint32_t elf_flags;
 #endif

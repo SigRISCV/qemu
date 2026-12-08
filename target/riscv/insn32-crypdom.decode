@@ -1,0 +1,36 @@
+#
+# CrypDom ISA Extension (xcrypdom0p1) decode specification
+#
+# OPC_CUSTOM_0 (0b0001011 = 0x0b): lf.d, lf.c, sf.d, sf.c
+# OPC_CUSTOM_2 (0b1011011 = 0x5b): setoid, rstoid, calleesave, calleerestore, switchs, crypdebug
+#
+
+%cd_rd     7:5
+%cd_rs1    15:5
+%cd_rs2    20:5
+%cd_imm_i  20:s12
+%cd_imm_s  25:s7 7:5
+
+&cd_i      imm cd_rs1 cd_rd
+&cd_s      imm cd_rs2 cd_rs1
+&cd_r      cd_rs2 cd_rs1 cd_rd
+&cd_r2     cd_rs1 cd_rd
+
+@cd_i      ............ ..... ... ..... ....... &cd_i  imm=%cd_imm_i %cd_rs1 %cd_rd
+@cd_s      ....... ..... ..... ... ..... ....... &cd_s imm=%cd_imm_s %cd_rs2 %cd_rs1
+@cd_r      ....... ..... ..... ... ..... ....... &cd_r %cd_rs2 %cd_rs1 %cd_rd
+@cd_r2     ....... ..... ..... ... ..... ....... &cd_r2 %cd_rs1 %cd_rd
+
+# Field-domain loads & stores (OPC_CUSTOM_0 = 0001011)
+lf_d          ............ ..... 000 ..... 0001011 @cd_i
+lf_c          ............ ..... 001 ..... 0001011 @cd_i
+sf_d          ....... ..... ..... 010 ..... 0001011 @cd_s
+sf_c          ....... ..... ..... 011 ..... 0001011 @cd_s
+
+# Domain management, callee-save & call boundary (OPC_CUSTOM_2 = 1011011)
+setoid        0000000 00000 ..... 000 ..... 1011011 @cd_r2
+rstoid        0000001 00000 ..... 000 ..... 1011011 @cd_r2
+calleesave    ............ ..... 010 ..... 1011011 @cd_i
+calleerestore ............ ..... 011 ..... 1011011 @cd_i
+switchs       0000000 ..... ..... 100 ..... 1011011 @cd_r
+crypdebug     ............ ..... 111 ..... 1011011 @cd_i

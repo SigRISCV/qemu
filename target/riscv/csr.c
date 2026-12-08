@@ -1795,7 +1795,8 @@ static const uint64_t all_ints = M_MODE_INTERRUPTS | S_MODE_INTERRUPTS |
                          (1ULL << (RISCV_EXCP_INST_GUEST_PAGE_FAULT)) | \
                          (1ULL << (RISCV_EXCP_LOAD_GUEST_ACCESS_FAULT)) | \
                          (1ULL << (RISCV_EXCP_VIRT_INSTRUCTION_FAULT)) | \
-                         (1ULL << (RISCV_EXCP_STORE_GUEST_AMO_ACCESS_FAULT)))
+                         (1ULL << (RISCV_EXCP_STORE_GUEST_AMO_ACCESS_FAULT)) | \
+                         (1ULL << (RISCV_EXCP_CRYPDOM_FAULT)))
 static const target_ulong vs_delegable_excps = DELEGABLE_EXCPS &
     ~((1ULL << (RISCV_EXCP_S_ECALL)) |
       (1ULL << (RISCV_EXCP_VS_ECALL)) |
@@ -5806,6 +5807,140 @@ static RISCVException write_jvt(CPURISCVState *env, int csrno,
  * Control and Status Register function table
  * riscv_csr_operations::predicate() must be provided for an implemented CSR
  */
+#if !defined(CONFIG_USER_ONLY)
+/* CrypDom CSR predicates & handlers */
+static RISCVException crypdom_m(CPURISCVState *env, int csrno)
+{
+    if (!riscv_cpu_cfg(env)->ext_xcrypdom || env->priv < PRV_M) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException crypdom_s(CPURISCVState *env, int csrno)
+{
+    if (!riscv_cpu_cfg(env)->ext_xcrypdom || env->priv < PRV_S) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static inline uint32_t crypdom_sanitize_sr(target_ulong val)
+{
+    uint32_t sr = (uint32_t)(val & CRYPDOM_SR_MASK);
+    if (!(sr & CRYPDOM_SR_VALID) || (sr & CRYPDOM_SR_OID_MASK) == 0) {
+        return 0;
+    }
+    return sr;
+}
+
+static RISCVException read_crypdom_mkey(CPURISCVState *env, int csrno,
+                                        target_ulong *val)
+{
+    *val = env->mkey[csrno - CSR_MKEYL];
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_mkey(CPURISCVState *env, int csrno,
+                                         target_ulong val, uintptr_t ra)
+{
+    env->mkey[csrno - CSR_MKEYL] = val;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_skey(CPURISCVState *env, int csrno,
+                                        target_ulong *val)
+{
+    *val = env->skey[csrno - CSR_SKEYL];
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_skey(CPURISCVState *env, int csrno,
+                                         target_ulong val, uintptr_t ra)
+{
+    env->skey[csrno - CSR_SKEYL] = val;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_gpr_sr(CPURISCVState *env, int csrno,
+                                          target_ulong *val)
+{
+    int idx = csrno - CSR_CD_GPR_SR_BASE;
+    *val = (idx == 0) ? 0 : env->gpr_sr[idx];
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_gpr_sr(CPURISCVState *env, int csrno,
+                                           target_ulong val, uintptr_t ra)
+{
+    int idx = csrno - CSR_CD_GPR_SR_BASE;
+    if (idx > 0 && idx < 32) {
+        env->gpr_sr[idx] = crypdom_sanitize_sr(val);
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_pc_sr(CPURISCVState *env, int csrno,
+                                         target_ulong *val)
+{
+    *val = env->pc_sr;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_pc_sr(CPURISCVState *env, int csrno,
+                                          target_ulong val, uintptr_t ra)
+{
+    env->pc_sr = crypdom_sanitize_sr(val);
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_cdcsr(CPURISCVState *env, int csrno,
+                                         target_ulong *val)
+{
+    uint64_t r = ((uint64_t)riscv_cpu_cfg(env)->crypdom_rounds << CDCSR_ROUNDS_SHIFT) &
+                 CDCSR_ROUNDS_MASK;
+    *val = (env->cdcsr & CDCSR_EN) | r;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_cdcsr(CPURISCVState *env, int csrno,
+                                          target_ulong val, uintptr_t ra)
+{
+    uint64_t r = ((uint64_t)riscv_cpu_cfg(env)->crypdom_rounds << CDCSR_ROUNDS_SHIFT) &
+                 CDCSR_ROUNDS_MASK;
+    env->cdcsr = (val & CDCSR_EN) | r;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_exit_pc(CPURISCVState *env, int csrno,
+                                           target_ulong *val)
+{
+    *val = env->cd_exit_pc;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_exit_pc(CPURISCVState *env, int csrno,
+                                            target_ulong val, uintptr_t ra)
+{
+    env->cd_exit_pc = val;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_crypdom_prng(CPURISCVState *env, int csrno,
+                                        target_ulong *val)
+{
+    *val = env->cd_prng[csrno - CSR_CD_PRNG0];
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_crypdom_prng(CPURISCVState *env, int csrno,
+                                         target_ulong val, uintptr_t ra)
+{
+    env->cd_prng[csrno - CSR_CD_PRNG0] = val;
+    return RISCV_EXCP_NONE;
+}
+#endif /* !CONFIG_USER_ONLY */
+
 riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
     /* User Floating-Point CSRs */
     [CSR_FFLAGS]   = { "fflags",   fs,     read_fflags,  write_fflags },
@@ -6666,6 +6801,51 @@ riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
                              write_mhpmcounterh                         },
     [CSR_SCOUNTOVF]      = { "scountovf", sscofpmf,  read_scountovf,
                              .min_priv_ver = PRIV_VERSION_1_12_0 },
+
+    /* CrypDom CSRs */
+    [CSR_MKEYL] = { "mkeyl", crypdom_m, read_crypdom_mkey, write_crypdom_mkey },
+    [CSR_MKEYH] = { "mkeyh", crypdom_m, read_crypdom_mkey, write_crypdom_mkey },
+    [CSR_SKEYL] = { "skeyl", crypdom_s, read_crypdom_skey, write_crypdom_skey },
+    [CSR_SKEYH] = { "skeyh", crypdom_s, read_crypdom_skey, write_crypdom_skey },
+    [CSR_CD_PC_SR]   = { "cd_pc_sr",   crypdom_s, read_crypdom_pc_sr,   write_crypdom_pc_sr   },
+    [CSR_CDCSR]      = { "cdcsr",      crypdom_s, read_crypdom_cdcsr,   write_crypdom_cdcsr   },
+    [CSR_CD_EXIT_PC] = { "cd_exit_pc", crypdom_s, read_crypdom_exit_pc, write_crypdom_exit_pc },
+    [CSR_CD_PRNG0]   = { "cd_prng0",   crypdom_s, read_crypdom_prng,    write_crypdom_prng    },
+    [CSR_CD_PRNG1]   = { "cd_prng1",   crypdom_s, read_crypdom_prng,    write_crypdom_prng    },
+    [CSR_CD_PRNG2]   = { "cd_prng2",   crypdom_s, read_crypdom_prng,    write_crypdom_prng    },
+    [CSR_CD_PRNG3]   = { "cd_prng3",   crypdom_s, read_crypdom_prng,    write_crypdom_prng    },
+    [CSR_CD_GPR_SR_BASE +  0] = { "cd_gpr_sr0",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  1] = { "cd_gpr_sr1",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  2] = { "cd_gpr_sr2",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  3] = { "cd_gpr_sr3",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  4] = { "cd_gpr_sr4",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  5] = { "cd_gpr_sr5",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  6] = { "cd_gpr_sr6",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  7] = { "cd_gpr_sr7",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  8] = { "cd_gpr_sr8",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE +  9] = { "cd_gpr_sr9",  crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 10] = { "cd_gpr_sr10", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 11] = { "cd_gpr_sr11", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 12] = { "cd_gpr_sr12", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 13] = { "cd_gpr_sr13", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 14] = { "cd_gpr_sr14", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 15] = { "cd_gpr_sr15", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 16] = { "cd_gpr_sr16", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 17] = { "cd_gpr_sr17", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 18] = { "cd_gpr_sr18", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 19] = { "cd_gpr_sr19", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 20] = { "cd_gpr_sr20", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 21] = { "cd_gpr_sr21", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 22] = { "cd_gpr_sr22", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 23] = { "cd_gpr_sr23", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 24] = { "cd_gpr_sr24", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 25] = { "cd_gpr_sr25", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 26] = { "cd_gpr_sr26", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 27] = { "cd_gpr_sr27", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 28] = { "cd_gpr_sr28", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 29] = { "cd_gpr_sr29", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 30] = { "cd_gpr_sr30", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
+    [CSR_CD_GPR_SR_BASE + 31] = { "cd_gpr_sr31", crypdom_s, read_crypdom_gpr_sr, write_crypdom_gpr_sr },
 
 #endif /* !CONFIG_USER_ONLY */
 };

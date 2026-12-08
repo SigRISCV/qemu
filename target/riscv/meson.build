@@ -4,6 +4,7 @@ gen = [
   decodetree.process('insn32.decode', extra_args: '--static-decode=decode_insn32'),
   decodetree.process('xthead.decode', extra_args: '--static-decode=decode_xthead'),
   decodetree.process('XVentanaCondOps.decode', extra_args: '--static-decode=decode_XVentanaCodeOps'),
+  decodetree.process('insn32-crypdom.decode', extra_args: '--static-decode=decode_crypdom'),
 ]
 
 riscv_ss = ss.source_set()
@@ -19,6 +20,7 @@ riscv_ss.add(files(
   'fpu_helper.c',
   'gdbstub.c',
   'op_helper.c',
+  'op_helper_crypdom.c',
   'vector_helper.c',
   'vector_internals.c',
   'bitmanip_helper.c',

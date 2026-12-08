@@ -83,7 +83,8 @@ static bool trans_auipc(DisasContext *ctx, arg_auipc *a)
 {
     TCGv target_pc = dest_gpr(ctx, a->rd);
     gen_pc_plus_diff(target_pc, ctx, a->imm);
-    gen_set_gpr(ctx, a->rd, target_pc);
+    gen_set_gpr_preserve_sr(ctx, a->rd, target_pc);
+    gen_crypdom_propagate_pc_sr(ctx, a->rd);
     return true;
 }
 
@@ -162,7 +163,12 @@ static bool trans_jalr(DisasContext *ctx, arg_jalr *a)
     }
 
     gen_pc_plus_diff(succ_pc, ctx, ctx->cur_insn_len);
-    gen_set_gpr(ctx, a->rd, succ_pc);
+    gen_set_gpr_preserve_sr(ctx, a->rd, succ_pc);
+    gen_crypdom_propagate_pc_sr(ctx, a->rd);
+
+    if (ctx->cfg_ptr->ext_xcrypdom && ctx->priv == PRV_U) {
+        gen_helper_crypdom_check_exit_pc(tcg_env, target_pc);
+    }
 
 #ifndef CONFIG_USER_ONLY
     if (ctx->cfg_ptr->ext_smctr || ctx->cfg_ptr->ext_ssctr) {
@@ -574,7 +580,23 @@ static void gen_addi2_i128(TCGv retl, TCGv reth,
 
 static bool trans_addi(DisasContext *ctx, arg_addi *a)
 {
-    return gen_arith_imm_fn(ctx, a, EXT_NONE, tcg_gen_addi_tl, gen_addi2_i128);
+    bool prop = ctx->cfg_ptr->ext_xcrypdom && ctx->priv == PRV_U && a->rd != 0;
+    TCGv_i32 sr1 = NULL;
+    if (prop) {
+        sr1 = tcg_temp_new_i32();
+        if (a->rs1 == 0) {
+            tcg_gen_movi_i32(sr1, 0);
+        } else {
+            tcg_gen_ld_i32(sr1, tcg_env,
+                           offsetof(CPURISCVState, gpr_sr[a->rs1]));
+        }
+    }
+    bool ret = gen_arith_imm_fn(ctx, a, EXT_NONE, tcg_gen_addi_tl,
+                                gen_addi2_i128);
+    if (ret && prop) {
+        gen_crypdom_update_sr(ctx, a->rd, sr1);
+    }
+    return ret;
 }
 
 static void gen_slt(TCGv ret, TCGv s1, TCGv s2)
@@ -692,12 +714,80 @@ static bool trans_srai(DisasContext *ctx, arg_srai *a)
 
 static bool trans_add(DisasContext *ctx, arg_add *a)
 {
-    return gen_arith(ctx, a, EXT_NONE, tcg_gen_add_tl, tcg_gen_add2_tl);
+    bool prop = ctx->cfg_ptr->ext_xcrypdom && ctx->priv == PRV_U && a->rd != 0;
+    TCGv_i32 res_sr = NULL;
+    if (prop) {
+        TCGv_i32 sr1 = tcg_temp_new_i32();
+        TCGv_i32 sr2 = tcg_temp_new_i32();
+        TCGv_i32 v1 = tcg_temp_new_i32();
+        TCGv_i32 v2 = tcg_temp_new_i32();
+        TCGv_i32 vx = tcg_temp_new_i32();
+        TCGv_i32 chosen = tcg_temp_new_i32();
+        res_sr = tcg_temp_new_i32();
+
+        if (a->rs1 == 0) {
+            tcg_gen_movi_i32(sr1, 0);
+        } else {
+            tcg_gen_ld_i32(sr1, tcg_env,
+                           offsetof(CPURISCVState, gpr_sr[a->rs1]));
+        }
+        if (a->rs2 == 0) {
+            tcg_gen_movi_i32(sr2, 0);
+        } else {
+            tcg_gen_ld_i32(sr2, tcg_env,
+                           offsetof(CPURISCVState, gpr_sr[a->rs2]));
+        }
+        tcg_gen_andi_i32(v1, sr1, (int32_t)CRYPDOM_SR_VALID);
+        tcg_gen_andi_i32(v2, sr2, (int32_t)CRYPDOM_SR_VALID);
+        tcg_gen_xor_i32(vx, v1, v2);
+        tcg_gen_movcond_i32(TCG_COND_NE, chosen, v1, tcg_constant_i32(0),
+                            sr1, sr2);
+        tcg_gen_movcond_i32(TCG_COND_NE, res_sr, vx, tcg_constant_i32(0),
+                            chosen, tcg_constant_i32(0));
+    }
+    bool ret = gen_arith(ctx, a, EXT_NONE, tcg_gen_add_tl, tcg_gen_add2_tl);
+    if (ret && prop) {
+        gen_crypdom_update_sr(ctx, a->rd, res_sr);
+    }
+    return ret;
 }
 
 static bool trans_sub(DisasContext *ctx, arg_sub *a)
 {
-    return gen_arith(ctx, a, EXT_NONE, tcg_gen_sub_tl, tcg_gen_sub2_tl);
+    bool prop = ctx->cfg_ptr->ext_xcrypdom && ctx->priv == PRV_U && a->rd != 0;
+    TCGv_i32 res_sr = NULL;
+    if (prop) {
+        TCGv_i32 sr1 = tcg_temp_new_i32();
+        TCGv_i32 sr2 = tcg_temp_new_i32();
+        TCGv_i32 v1 = tcg_temp_new_i32();
+        TCGv_i32 v2 = tcg_temp_new_i32();
+        TCGv_i32 ok = tcg_temp_new_i32();
+        res_sr = tcg_temp_new_i32();
+
+        if (a->rs1 == 0) {
+            tcg_gen_movi_i32(sr1, 0);
+        } else {
+            tcg_gen_ld_i32(sr1, tcg_env,
+                           offsetof(CPURISCVState, gpr_sr[a->rs1]));
+        }
+        if (a->rs2 == 0) {
+            tcg_gen_movi_i32(sr2, 0);
+        } else {
+            tcg_gen_ld_i32(sr2, tcg_env,
+                           offsetof(CPURISCVState, gpr_sr[a->rs2]));
+        }
+        tcg_gen_andi_i32(v1, sr1, (int32_t)CRYPDOM_SR_VALID);
+        tcg_gen_andi_i32(v2, sr2, (int32_t)CRYPDOM_SR_VALID);
+        /* Propagate sr1 iff v1 != 0 && v2 == 0 */
+        tcg_gen_andc_i32(ok, v1, v2);
+        tcg_gen_movcond_i32(TCG_COND_NE, res_sr, ok, tcg_constant_i32(0),
+                            sr1, tcg_constant_i32(0));
+    }
+    bool ret = gen_arith(ctx, a, EXT_NONE, tcg_gen_sub_tl, tcg_gen_sub2_tl);
+    if (ret && prop) {
+        gen_crypdom_update_sr(ctx, a->rd, res_sr);
+    }
+    return ret;
 }
 
 static void gen_sll_i128(TCGv destl, TCGv desth,

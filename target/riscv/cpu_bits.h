@@ -607,6 +607,40 @@
 /* Zcmt Extension */
 #define CSR_JVT             0x017
 
+/* CrypDom Extension (xcrypdom0p1) CSRs & constants */
+#define CSR_MKEYL           0x7f0
+#define CSR_MKEYH           0x7f1
+#define CSR_CD_GPR_SR_BASE  0x5d0
+#define CSR_CD_GPR_SR_LAST  0x5ef
+#define CSR_SKEYL           0x5f0
+#define CSR_SKEYH           0x5f1
+#define CSR_CD_PC_SR        0x5f2
+#define CSR_CDCSR           0x5f3
+#define CSR_CD_EXIT_PC      0x5f4
+#define CSR_CD_PRNG0        0x5f5
+#define CSR_CD_PRNG1        0x5f6
+#define CSR_CD_PRNG2        0x5f7
+#define CSR_CD_PRNG3        0x5f8
+
+#define CRYPDOM_VA_BITS         39
+#define CRYPDOM_VA_MASK         ((1ULL << CRYPDOM_VA_BITS) - 1)
+#define CRYPDOM_OID_BITS        25
+#define CRYPDOM_SR_OID_MASK     ((1U << CRYPDOM_OID_BITS) - 1)
+#define CRYPDOM_SR_VALID_SHIFT  25
+#define CRYPDOM_SR_VALID        (1U << CRYPDOM_SR_VALID_SHIFT)
+#define CRYPDOM_SR_MASK         (CRYPDOM_SR_VALID | CRYPDOM_SR_OID_MASK)
+
+#define CDCSR_EN                (1ULL << 0)
+#define CDCSR_ROUNDS_SHIFT      4
+#define CDCSR_ROUNDS_MASK       (0xFULL << CDCSR_ROUNDS_SHIFT)
+
+#define CRYPDOM_FID_D           0
+#define CRYPDOM_FID_CP          1
+#define CRYPDOM_FID_DP          2
+#define CRYPDOM_FID_SP          3
+#define CRYPDOM_FID_CS          4
+#define CRYPDOM_FID_GP          5
+
 /* mstatus CSR bits */
 #define MSTATUS_UIE         0x00000001
 #define MSTATUS_SIE         0x00000002
@@ -782,6 +816,7 @@ typedef enum RISCVException {
     RISCV_EXCP_LOAD_GUEST_ACCESS_FAULT = 0x15,
     RISCV_EXCP_VIRT_INSTRUCTION_FAULT = 0x16,
     RISCV_EXCP_STORE_GUEST_AMO_ACCESS_FAULT = 0x17,
+    RISCV_EXCP_CRYPDOM_FAULT = 0x18,
     RISCV_EXCP_SEMIHOST = 0x3f,
 } RISCVException;
 

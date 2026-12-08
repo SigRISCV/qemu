@@ -245,6 +245,7 @@ const RISCVIsaExtData isa_edata_arr[] = {
     ISA_EXT_DATA_ENTRY(xtheadmempair, PRIV_VERSION_1_11_0, ext_xtheadmempair),
     ISA_EXT_DATA_ENTRY(xtheadsync, PRIV_VERSION_1_11_0, ext_xtheadsync),
     ISA_EXT_DATA_ENTRY(xventanacondops, PRIV_VERSION_1_12_0, ext_XVentanaCondOps),
+    ISA_EXT_DATA_ENTRY(xcrypdom, PRIV_VERSION_1_12_0, ext_xcrypdom),
 
     { },
 };
@@ -773,6 +774,29 @@ static void riscv_cpu_reset_hold(Object *obj, ResetType type)
     env->elp = false;
     /* on reset ssp is set to 0 */
     env->ssp = 0;
+
+    /* CrypDom reset state */
+    memset(env->gpr_sr, 0, sizeof(env->gpr_sr));
+    env->pc_sr = 0;
+    env->mkey[0] = 0;
+    env->mkey[1] = 0;
+    env->skey[0] = 0;
+    env->skey[1] = 0;
+    env->cdcsr = ((uint64_t)cpu->cfg.crypdom_rounds << CDCSR_ROUNDS_SHIFT) &
+                 CDCSR_ROUNDS_MASK;
+    env->cd_exit_pc = 0;
+    env->crypdom_fault_tval = 0;
+    {
+        uint64_t z = cpu->cfg.crypdom_seed ? cpu->cfg.crypdom_seed
+                                           : 0x517cc1b727220a95ULL;
+        for (int k = 0; k < 4; k++) {
+            z += 0x9e3779b97f4a7c15ULL;
+            uint64_t r = z;
+            r = (r ^ (r >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            r = (r ^ (r >> 27)) * 0x94d049bb133111ebULL;
+            env->cd_prng[k] = r ^ (r >> 31);
+        }
+    }
 
     env->xl = riscv_cpu_mxl(env);
     cs->exception_index = RISCV_EXCP_NONE;
@@ -1366,6 +1390,7 @@ const RISCVCPUMultiExtConfig riscv_cpu_vendor_exts[] = {
     MULTI_EXT_CFG_BOOL("xtheadmempair", ext_xtheadmempair, false),
     MULTI_EXT_CFG_BOOL("xtheadsync", ext_xtheadsync, false),
     MULTI_EXT_CFG_BOOL("xventanacondops", ext_XVentanaCondOps, false),
+    MULTI_EXT_CFG_BOOL("xcrypdom", ext_xcrypdom, false),
 
     { },
 };
@@ -2637,6 +2662,10 @@ RISCVCPUImpliedExtsRule *riscv_multi_ext_implied_rules[] = {
 
 static const Property riscv_cpu_properties[] = {
     DEFINE_PROP_BOOL("debug", RISCVCPU, cfg.debug, true),
+    DEFINE_PROP_UINT8("crypdom-rounds", RISCVCPU, cfg.crypdom_rounds, 9),
+    DEFINE_PROP_BOOL("crypdom-bypass-cipher", RISCVCPU, cfg.crypdom_bypass_cipher, false),
+    DEFINE_PROP_UINT64("crypdom-seed", RISCVCPU, cfg.crypdom_seed, 0),
+    DEFINE_PROP_BOOL("crypdom-trace-faults", RISCVCPU, cfg.crypdom_trace_faults, false),
 
     {.name = "pmu-mask", .info = &prop_pmu_mask},
     {.name = "pmu-num", .info = &prop_pmu_num}, /* Deprecated */

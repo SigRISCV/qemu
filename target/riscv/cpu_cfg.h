@@ -53,6 +53,7 @@ static inline bool has_xthead_p(const RISCVCPUConfig *cfg)
     }
 
 MATERIALISE_EXT_PREDICATE(xtheadba)
+MATERIALISE_EXT_PREDICATE(xcrypdom)
 MATERIALISE_EXT_PREDICATE(xtheadbb)
 MATERIALISE_EXT_PREDICATE(xtheadbs)
 MATERIALISE_EXT_PREDICATE(xtheadcmo)
