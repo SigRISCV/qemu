@@ -325,8 +325,9 @@ void HELPER(crypdom_calleesave)(CPURISCVState *env, target_ulong rs1_val,
             plain = (uint64_t)env->gpr[r_idx];
         }
         target_ulong ea_k = ea0 + (target_ulong)((k + 1) * 8);
-        uint64_t ct_k = crypdom_enc(env, plain, v, base_oid, CRYPDOM_FID_CS,
-                                    ea_k, kh, kl);
+        uint64_t ct_k = v ? crypdom_enc(env, plain, 1, base_oid, CRYPDOM_FID_CS,
+                                        ea_k, kh, kl)
+                          : plain;
         cpu_stq_data_ra(env, ea_k, ct_k, ra);
     }
 
@@ -366,8 +367,9 @@ void HELPER(crypdom_calleerestore)(CPURISCVState *env, target_ulong rs1_val,
         uint8_t v = (uint8_t)((vmap >> k) & 1ULL);
         target_ulong ea_k = ea0 + (target_ulong)((k + 1) * 8);
         uint64_t ct_k = cpu_ldq_data_ra(env, ea_k, ra);
-        uint64_t pt = crypdom_dec(env, ct_k, v, base_oid, CRYPDOM_FID_CS,
-                                  ea_k, kh, kl);
+        uint64_t pt = v ? crypdom_dec(env, ct_k, 1, base_oid, CRYPDOM_FID_CS,
+                                      ea_k, kh, kl)
+                        : ct_k;
         if (v && env->priv == PRV_U) {
             uint32_t oid = (uint32_t)((pt >> CRYPDOM_VA_BITS) & CRYPDOM_SR_OID_MASK);
             restored_val[k] = crypdom_sext39(pt);
