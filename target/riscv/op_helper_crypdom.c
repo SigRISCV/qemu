@@ -107,9 +107,6 @@ static inline uint64_t crypdom_enc(CPURISCVState *env, uint64_t plain,
                                    uint8_t form_r, uint32_t oid, uint8_t fid,
                                    uint64_t ea, uint64_t kh, uint64_t kl)
 {
-    if (form_r == 1 && plain == 0) {
-        return 0;
-    }
     if (riscv_cpu_cfg(env)->crypdom_bypass_cipher) {
         return plain;
     }
@@ -123,9 +120,6 @@ static inline uint64_t crypdom_dec(CPURISCVState *env, uint64_t cipher,
                                    uint8_t form_r, uint32_t oid, uint8_t fid,
                                    uint64_t ea, uint64_t kh, uint64_t kl)
 {
-    if (form_r == 1 && cipher == 0) {
-        return 0;
-    }
     if (riscv_cpu_cfg(env)->crypdom_bypass_cipher) {
         return cipher;
     }
