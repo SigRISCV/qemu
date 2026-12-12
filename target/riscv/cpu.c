@@ -2664,6 +2664,7 @@ static const Property riscv_cpu_properties[] = {
     DEFINE_PROP_BOOL("debug", RISCVCPU, cfg.debug, true),
     DEFINE_PROP_UINT8("crypdom-rounds", RISCVCPU, cfg.crypdom_rounds, 9),
     DEFINE_PROP_BOOL("crypdom-bypass-cipher", RISCVCPU, cfg.crypdom_bypass_cipher, false),
+    DEFINE_PROP_BOOL("crypdom-no-r", RISCVCPU, cfg.crypdom_no_r, false),
     DEFINE_PROP_UINT64("crypdom-seed", RISCVCPU, cfg.crypdom_seed, 0),
     DEFINE_PROP_BOOL("crypdom-trace-faults", RISCVCPU, cfg.crypdom_trace_faults, false),
 

@@ -114,7 +114,8 @@ static inline uint64_t crypdom_enc(CPURISCVState *env, uint64_t plain,
         return plain;
     }
     uint64_t th, tl;
-    crypdom_build_tweak(form_r, oid, fid, ea, &th, &tl);
+    uint8_t tweak_r = riscv_cpu_cfg(env)->crypdom_no_r ? 0 : form_r;
+    crypdom_build_tweak(tweak_r, oid, fid, ea, &th, &tl);
     return qarmav2_64_128(plain, kh, kl, th, tl, crypdom_rounds(env), 1);
 }
 
@@ -129,7 +130,8 @@ static inline uint64_t crypdom_dec(CPURISCVState *env, uint64_t cipher,
         return cipher;
     }
     uint64_t th, tl;
-    crypdom_build_tweak(form_r, oid, fid, ea, &th, &tl);
+    uint8_t tweak_r = riscv_cpu_cfg(env)->crypdom_no_r ? 0 : form_r;
+    crypdom_build_tweak(tweak_r, oid, fid, ea, &th, &tl);
     return qarmav2_64_128(cipher, kh, kl, th, tl, crypdom_rounds(env), 0);
 }
 
